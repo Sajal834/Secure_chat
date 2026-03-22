@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SecureChat</title>
+<script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+<style>
+:root{
+  --bg:#0a0c12;--surface:#12151f;--surface2:#1a1e2e;--surface3:#222740;
+  --border:#2a2f4a;--accent:#6c63ff;--accent2:#857dff;
+  --green:#22d47b;--red:#ff4d4d;--amber:#f5a623;--blue:#4da6ff;
+  --text:#e8eaf6;--muted:#6b7280;--radius:12px;
+}
+*{box-sizing:border-box;margin:0;padding:0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif}
+body{background:var(--bg);color:var(--text);height:100dvh;display:flex;flex-direction:column;overflow:hidden;font-size:14px}
+
+/* ── SCREEN MANAGER ── */
+.screen{display:none;flex:1;flex-direction:column;overflow:hidden}
+.screen.active{display:flex}
+
+/* ── LOGIN ── */
+#login{align-items:center;justify-content:center;padding:1rem}
+.login-card{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:2.5rem 2rem;width:100%;max-width:400px}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.brand-icon{width:38px;height:38px;background:var(--accent);border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:18px}
+.brand h1{font-size:22px;font-weight:700}
+.tagline{color:var(--muted);font-size:13px;margin-bottom:1.5rem;line-height:1.5}
+.crypto-row{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:1.5rem}
+.chip{font-size:11px;padding:4px 10px;border-radius:20px;font-weight:600;letter-spacing:.02em}
+.chip-p{background:#1a1040;color:#a78bfa;border:1px solid #3d2e7c}
+.chip-g{background:#0a2e1a;color:#4ade80;border:1px solid #166534}
+.chip-b{background:#0a1e3a;color:#60a5fa;border:1px solid #1e40af}
+.field{width:100%;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:11px 14px;font-size:14px;outline:none;transition:border-color .2s;margin-bottom:10px}
+.field:focus{border-color:var(--accent)}
+.btn-primary{width:100%;background:var(--accent);color:#fff;border:none;border-radius:var(--radius);padding:12px;font-size:14px;font-weight:600;cursor:pointer;transition:opacity .15s}
+.btn-primary:hover{opacity:.88}
+.btn-primary:disabled{opacity:.45;cursor:not-allowed}
+.keygen-status{font-size:12px;color:var(--muted);text-align:center;margin-top:10px;min-height:18px;transition:color .2s}
+.keygen-status.ok{color:var(--green)}
+.keygen-status.err{color:var(--red)}
+.security-note{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-top:14px;font-size:11px;color:var(--muted);line-height:1.6}
+.security-note strong{color:var(--text);display:block;margin-bottom:3px}
+
+/* ── MAIN CHAT ── */
+#chat{flex-direction:row}
+.sidebar{width:240px;background:var(--surface);border-right:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0}
+.sb-header{padding:16px;border-bottom:1px solid var(--border)}
+.sb-brand{display:flex;align-items:center;gap:8px;margin-bottom:12px}
+.sb-brand-icon{width:28px;height:28px;background:var(--accent);border-radius:7px;display:flex;align-items:center;justify-content:center;font-size:13px}
+.sb-brand span{font-weight:700;font-size:15px}
+.sb-me{background:var(--surface2);border-radius:8px;padding:8px 10px}
+.sb-me-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.sb-me-nick{font-size:13px;font-weight:600;color:var(--green)}
+.sb-me-key{font-size:10px;color:var(--muted);margin-top:2px;display:flex;align-items:center;gap:4px}
+.dot-green{width:5px;height:5px;background:var(--green);border-radius:50%;flex-shrink:0}
+.sb-section{padding:10px 16px 6px;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.user-list{flex:1;overflow-y:auto;padding:0 8px 8px}
+.user-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;transition:background .1s;position:relative}
+.user-item:hover{background:var(--surface2)}
+.user-item.active{background:var(--surface3)}
+.u-avatar{width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;flex-shrink:0}
+.u-info{flex:1;min-width:0}
+.u-name{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-status{font-size:10px;color:var(--muted)}
+.u-badge{background:var(--accent);color:#fff;font-size:10px;font-weight:700;padding:2px 6px;border-radius:10px;min-width:18px;text-align:center}
+.no-users{padding:12px 16px;font-size:12px;color:var(--muted);text-align:center;line-height:1.6}
+.sb-footer{padding:12px 16px;border-top:1px solid var(--border)}
+.enc-status{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--green)}
+
+/* ── MAIN AREA ── */
+.main{flex:1;display:flex;flex-direction:column;overflow:hidden}
+.no-chat-selected{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:2rem;gap:12px}
+.no-chat-icon{font-size:48px;margin-bottom:4px}
+.no-chat-selected h2{color:var(--text);font-size:18px;font-weight:600}
+.chat-area{flex:1;display:none;flex-direction:column;overflow:hidden}
+.chat-area.open{display:flex}
+.chat-header{padding:14px 20px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:10px;background:var(--surface)}
+.ch-avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;flex-shrink:0}
+.ch-info{flex:1}
+.ch-name{font-size:15px;font-weight:600}
+.ch-sub{font-size:11px;color:var(--muted)}
+.ch-badge{font-size:11px;padding:4px 10px;border-radius:20px;background:#0a2e1a;color:#4ade80;border:1px solid #166534;font-weight:600}
+.burn-btn{background:transparent;border:1px solid var(--border);border-radius:8px;color:var(--muted);padding:6px 12px;font-size:12px;cursor:pointer;transition:all .15s}
+.burn-btn:hover{border-color:var(--red);color:var(--red)}
+.messages{flex:1;overflow-y:auto;padding:16px 20px;display:flex;flex-direction:column;gap:10px}
+.messages::-webkit-scrollbar{width:4px}
+.messages::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.sys-msg{text-align:center;font-size:11px;color:var(--muted);padding:6px 12px;background:var(--surface2);border-radius:20px;align-self:center;max-width:80%}
+.msg-group{display:flex;flex-direction:column;max-width:72%}
+.msg-group.mine{align-self:flex-end;align-items:flex-end}
+.msg-group.theirs{align-self:flex-start;align-items:flex-start}
+.msg-bubble{padding:9px 13px;border-radius:14px;font-size:14px;line-height:1.5;word-break:break-word;position:relative}
+.mine .msg-bubble{background:var(--accent);color:#fff;border-bottom-right-radius:3px}
+.theirs .msg-bubble{background:var(--surface2);color:var(--text);border-bottom-left-radius:3px}
+.msg-meta{display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap}
+.msg-time{font-size:10px;color:var(--muted)}
+.msg-hash{font-size:10px;color:var(--muted);font-family:monospace;cursor:help}
+.msg-hash:hover{color:var(--green)}
+.enc-tick{font-size:10px;color:var(--green)}
+.tamper-warn{font-size:10px;color:var(--red);font-weight:600}
+.input-row{padding:14px 20px;border-top:1px solid var(--border);display:flex;gap:8px;align-items:flex-end;background:var(--surface)}
+.msg-input{flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);color:var(--text);padding:10px 14px;font-size:14px;outline:none;resize:none;font-family:inherit;max-height:120px;transition:border-color .2s;line-height:1.5}
+.msg-input:focus{border-color:var(--accent)}
+.send-btn{background:var(--accent);color:#fff;border:none;border-radius:var(--radius);padding:10px 18px;font-size:14px;cursor:pointer;font-weight:600;transition:opacity .15s;flex-shrink:0;height:42px}
+.send-btn:hover{opacity:.88}
+.send-btn:disabled{opacity:.4;cursor:not-allowed}
+
+/* ── BURN OVERLAY ── */
+.burn-overlay{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;z-index:100;display:none}
+.burn-card{background:var(--surface);border:1px solid var(--red);border-radius:16px;padding:2rem;text-align:center;max-width:360px}
+.burn-icon{font-size:40px;margin-bottom:12px}
+.burn-title{font-size:18px;font-weight:700;margin-bottom:8px}
+.burn-sub{font-size:13px;color:var(--muted);margin-bottom:1.5rem;line-height:1.6}
+.burn-confirm{background:var(--red);color:#fff;border:none;border-radius:var(--radius);padding:10px 24px;font-size:14px;font-weight:600;cursor:pointer;margin-right:8px}
+.burn-cancel{background:transparent;border:1px solid var(--border);border-radius:var(--radius);color:var(--muted);padding:10px 20px;font-size:14px;cursor:pointer}
+
+@media(max-width:600px){
+  .sidebar{width:56px}
+  .sb-header,.sb-section,.u-info,.sb-footer,.sb-me{display:none}
+  .user-item{justify-content:center;padding:10px 6px}
+}
+</style>
+</head>
+<body>
+
+<!-- ── LOGIN ── -->
+<div id="login" class="screen active">
+  <div class="login-card">
+    <div class="brand">
+      <div class="brand-icon">🔒</div>
+      <h1>SecureChat</h1>
+    </div>
+    <p class="tagline">End-to-end encrypted. Ephemeral. Zero server knowledge.<br>All messages erased permanently when you leave.</p>
+    <div class="crypto-row">
+      <span class="chip chip-p">RSA-OAEP-2048</span>
+      <span class="chip chip-g">AES-256-GCM</span>
+      <span class="chip chip-b">SHA-256 integrity</span>
+    </div>
+    <input class="field" id="nick-input" type="text" placeholder="Choose a nickname" maxlength="20" autocomplete="off">
+    <button class="btn-primary" id="join-btn" onclick="joinChat()">Generate keys &amp; join</button>
+    <div class="keygen-status" id="keygen-status">Your RSA-2048 private key is generated in this browser and never sent anywhere.</div>
+    <div class="security-note">
+      <strong>How your privacy is protected</strong>
+      Keys are generated locally using Web Crypto API. The server only receives your public key and encrypted blobs it cannot read. Messages are never stored — they exist only in RAM during transit and are wiped permanently when either party disconnects.
+    </div>
+  </div>
+</div>
+
+<!-- ── CHAT ── -->
+<div id="chat" class="screen">
+  <div class="sidebar">
+    <div class="sb-header">
+      <div class="sb-brand">
+        <div class="sb-brand-icon">🔒</div>
+        <span>SecureChat</span>
+      </div>
+      <div class="sb-me">
+        <div class="sb-me-label">You</div>
+        <div class="sb-me-nick" id="my-nick-label">—</div>
+        <div class="sb-me-key"><div class="dot-green"></div>RSA-2048 active</div>
+      </div>
+    </div>
+    <div class="sb-section">Online now</div>
+    <div class="user-list" id="user-list">
+      <div class="no-users">No one else online yet.<br>Share the URL to invite someone.</div>
+    </div>
+    <div class="sb-footer">
+      <div class="enc-status"><div class="dot-green"></div>AES-256-GCM encrypted</div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="no-chat-selected" id="no-chat">
+      <div class="no-chat-icon">🔒</div>
+      <h2>Zero-knowledge messaging</h2>
+      <p>Select someone from the left to open a private channel.<br>The server cannot read your messages.<br>All history is wiped when either party leaves.</p>
+    </div>
+
+    <div class="chat-area" id="chat-area">
+      <div class="chat-header">
+        <div class="ch-avatar" id="ch-avatar">?</div>
+        <div class="ch-info">
+          <div class="ch-name" id="ch-name">—</div>
+          <div class="ch-sub">End-to-end encrypted private channel</div>
+        </div>
+        <div class="ch-badge">🔒 AES-256-GCM</div>
+        <button class="burn-btn" onclick="showBurn()">🔥 Burn chat</button>
+      </div>
+      <div class="messages" id="messages"></div>
+      <div class="input-row">
+        <textarea class="msg-input" id="msg-input" placeholder="Type a message — encrypted before sending..." rows="1" oninput="autoResize(this)" onkeydown="if(event.key==='Enter'&amp;&amp;!event.shiftKey){event.preventDefault();sendMessage()}"></textarea>
+        <button class="send-btn" id="send-btn" onclick="sendMessage()">Send</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── BURN OVERLAY ── -->
+<div class="burn-overlay" id="burn-overlay">
+  <div class="burn-card">
+    <div class="burn-icon">🔥</div>
+    <div class="burn-title">Burn this conversation?</div>
+    <div class="burn-sub">All messages in this chat will be permanently erased from your device. This cannot be undone.</div>
+    <button class="burn-confirm" onclick="burnChat()">Yes, burn it</button>
+    <button class="burn-cancel" onclick="hideBurn()">Cancel</button>
+  </div>
+</div>
+
+<script>
+// ── State ──────────────────────────────────────────────────────────────────
+let socket     = null;
+let myNick     = '';
+let myKeyPair  = null;
+let peerKeys   = {};        // nick -> CryptoKey (RSA public)
+let history    = {};        // nick -> [msg objects]
+let activePeer = null;
+let unread     = {};
+
+// ── Web Crypto ─────────────────────────────────────────────────────────────
+
+async function genKeyPair() {
+  return crypto.subtle.generateKey(
+    {name:'RSA-OAEP',modulusLength:2048,publicExponent:new Uint8Array([1,0,1]),hash:'SHA-256'},
+    true, ['encrypt','decrypt']
+  );
+}
+
+async function exportPubJwk(key) {
+  return crypto.subtle.exportKey('jwk', key);
+}
+
+async function importPubJwk(jwk) {
+  return crypto.subtle.importKey('jwk',jwk,{name:'RSA-OAEP',hash:'SHA-256'},false,['encrypt']);
+}
+
+async function sha256b64(text) {
+  /* SHA-256 hash of the plaintext — sent alongside ciphertext as integrity proof.
+     Recipient decrypts, hashes the result, and compares to this value.
+     Any tampering in transit causes a mismatch. */
+  const buf  = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+async function encryptMsg(plaintext, recipientPubKey) {
+  /* Hybrid encryption:
+     1. Generate fresh AES-256 session key + 96-bit nonce
+     2. AES-256-GCM encrypt plaintext (output = ciphertext + 128-bit auth tag)
+     3. RSA-OAEP encrypt session key with recipient's public key
+     4. SHA-256 hash plaintext for integrity verification
+  */
+  const sk     = await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  const nonce  = crypto.getRandomValues(new Uint8Array(12));
+  const ct     = await crypto.subtle.encrypt({name:'AES-GCM',iv:nonce}, sk, new TextEncoder().encode(plaintext));
+  const raw    = await crypto.subtle.exportKey('raw', sk);
+  const encKey = await crypto.subtle.encrypt({name:'RSA-OAEP'}, recipientPubKey, raw);
+  const hash   = await sha256b64(plaintext);
+  const b64    = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  return { encKeyB64:b64(encKey), nonceB64:b64(nonce.buffer), ciphertextB64:b64(ct), hashB64:hash };
+}
+
+async function decryptMsg(encKeyB64, nonceB64, ciphertextB64, expectedHashB64) {
+  const fromb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const rawKey  = await crypto.subtle.decrypt({name:'RSA-OAEP'}, myKeyPair.privateKey, fromb64(encKeyB64));
+  const sk      = await crypto.subtle.importKey('raw',rawKey,{name:'AES-GCM'},false,['decrypt']);
+  const plain   = await crypto.subtle.decrypt({name:'AES-GCM',iv:fromb64(nonceB64)}, sk, fromb64(ciphertextB64));
+  const text    = new TextDecoder().decode(plain);
+
+  /* Verify SHA-256 integrity hash */
+  const actualHash = await sha256b64(text);
+  const intact     = actualHash === expectedHashB64;
+  return { text, intact, hash: actualHash.slice(0,16) + '...' };
+}
+
+// ── Join ───────────────────────────────────────────────────────────────────
+
+async function joinChat() {
+  const nick = document.getElementById('nick-input').value.trim();
+  if (!nick) { setStatus('Enter a nickname first.','err'); return; }
+  const btn = document.getElementById('join-btn');
+  btn.disabled = true;
+  setStatus('Generating RSA-2048 key pair in your browser...');
+  try {
+    myKeyPair = await genKeyPair();
+    setStatus('Keys ready. Connecting to server...','ok');
+    const pubJwk = await exportPubJwk(myKeyPair.publicKey);
+    socket = io({transports:['websocket']});
+
+    socket.on('connect',    ()  => socket.emit('join',{nickname:nick,publicKeyJwk:pubJwk}));
+    socket.on('joined',     (d) => { myNick = d.nickname; showChat(); });
+    socket.on('error',      (d) => { setStatus(d.msg,'err'); btn.disabled=false; socket.disconnect(); });
+
+    socket.on('sync_keys', async (d) => {
+      for (const [u,jwk] of Object.entries(d.users))
+        if (u.toLowerCase()!==myNick.toLowerCase())
+          peerKeys[u] = await importPubJwk(jwk);
+      renderUserList();
+    });
+
+    socket.on('user_joined', async (d) => {
+      peerKeys[d.nickname] = await importPubJwk(d.publicKeyJwk);
+      sysMsg(`${d.nickname} joined — their public key registered.`);
+      renderUserList();
+    });
+
+    socket.on('user_left', (d) => {
+      delete peerKeys[d.nickname];
+      // Wipe conversation history — ephemeral guarantee
+      delete history[d.nickname];
+      sysMsg(`${d.nickname} left. Conversation permanently erased.`);
+      if (activePeer === d.nickname) {
+        document.getElementById('messages').innerHTML = '';
+        addSysMsg(document.getElementById('messages'),
+          `${d.nickname} has left. This conversation no longer exists.`);
+      }
+      renderUserList();
+    });
+
+    socket.on('online_users', (d) => renderUserListFromArray(d.users));
+
+    socket.on('dm', async (d) => {
+      try {
+        const {text,intact,hash} = await decryptMsg(d.encKeyB64,d.nonceB64,d.ciphertextB64,d.hashB64);
+        const entry = {text,mine:false,intact,hash,ts:d.ts||now()};
+        if (!history[d.from]) history[d.from]=[];
+        history[d.from].push(entry);
+        if (d.from===activePeer) appendMsg(entry);
+        else {
+          unread[d.from]=(unread[d.from]||0)+1;
+          renderUserList();
+        }
+      } catch(e) {
+        sysMsg(`[!] Could not decrypt message from ${d.from}. Possible tampering.`);
+      }
+    });
+
+    socket.on('disconnect', () => sysMsg('Disconnected from server.'));
+
+  } catch(e) { setStatus('Error: '+e.message,'err'); btn.disabled=false; }
+}
+
+// ── Send ───────────────────────────────────────────────────────────────────
+
+async function sendMessage() {
+  const input = document.getElementById('msg-input');
+  const text  = input.value.trim();
+  if (!text||!activePeer) return;
+  if (!peerKeys[activePeer]) { sysMsg('No public key for peer — are they still online?'); return; }
+  try {
+    const payload = await encryptMsg(text, peerKeys[activePeer]);
+    socket.emit('dm',{to:activePeer,...payload,ts:now()});
+    const entry = {text,mine:true,intact:true,hash:payload.hashB64.slice(0,16)+'...',ts:now()};
+    if (!history[activePeer]) history[activePeer]=[];
+    history[activePeer].push(entry);
+    appendMsg(entry);
+    input.value='';
+    input.style.height='';
+  } catch(e) { sysMsg('Encryption error: '+e.message); }
+}
+
+// ── UI ─────────────────────────────────────────────────────────────────────
+
+function showChat() {
+  document.getElementById('login').classList.remove('active');
+  document.getElementById('chat').classList.add('active');
+  document.getElementById('my-nick-label').textContent = myNick;
+}
+
+function setStatus(msg,type='') {
+  const el=document.getElementById('keygen-status');
+  el.textContent=msg; el.className='keygen-status '+(type||'');
+}
+
+function selectPeer(nick) {
+  activePeer=nick; unread[nick]=0;
+  document.querySelectorAll('.user-item').forEach(e=>e.classList.remove('active'));
+  const el=document.querySelector(`[data-nick="${nick}"]`);
+  if(el) el.classList.add('active');
+  document.getElementById('no-chat').style.display='none';
+  const area=document.getElementById('chat-area');
+  area.classList.add('open');
+  document.getElementById('ch-name').textContent=nick;
+  const av=document.getElementById('ch-avatar');
+  av.textContent=nick[0].toUpperCase(); av.style.background=avatarColor(nick);
+  renderHistory(nick);
+  renderUserList();
+  document.getElementById('msg-input').focus();
+}
+
+function renderHistory(nick) {
+  const c=document.getElementById('messages'); c.innerHTML='';
+  addSysMsg(c,`Start of your encrypted conversation with ${nick}. History is not stored anywhere.`);
+  (history[nick]||[]).forEach(m=>appendMsg(m,c));
+  c.scrollTop=c.scrollHeight;
+}
+
+function appendMsg(m, container) {
+  const c=container||document.getElementById('messages');
+  const div=document.createElement('div');
+  div.className='msg-group '+(m.mine?'mine':'theirs');
+  const intactMark = m.intact
+    ? `<span class="enc-tick" title="SHA-256 integrity verified">&#10003; verified</span>`
+    : `<span class="tamper-warn">&#9888; integrity check failed!</span>`;
+  div.innerHTML=`
+    <div class="msg-bubble">${esc(m.text)}</div>
+    <div class="msg-meta">
+      <span class="msg-time">${m.ts}</span>
+      <span class="enc-tick">&#128274;</span>
+      ${intactMark}
+      <span class="msg-hash" title="SHA-256: ${m.hash}">SHA-256: ${m.hash}</span>
+    </div>`;
+  c.appendChild(div); c.scrollTop=c.scrollHeight;
+}
+
+function addSysMsg(c, text) {
+  const d=document.createElement('div'); d.className='sys-msg'; d.textContent=text; c.appendChild(d);
+}
+
+function sysMsg(text) {
+  const c=document.getElementById('messages');
+  if(c) addSysMsg(c,text);
+}
+
+function renderUserList() {
+  renderUserListFromArray(Object.keys(peerKeys));
+}
+
+function renderUserListFromArray(users) {
+  const list=document.getElementById('user-list');
+  const others=users.filter(u=>u.toLowerCase()!==myNick.toLowerCase());
+  if(!others.length) {
+    list.innerHTML='<div class="no-users">No one else online yet.<br>Share the URL to invite.</div>';
+    return;
+  }
+  list.innerHTML='';
+  others.forEach(nick=>{
+    const div=document.createElement('div');
+    div.className='user-item'+(nick===activePeer?' active':'');
+    div.dataset.nick=nick;
+    div.onclick=()=>selectPeer(nick);
+    const u=unread[nick]||0;
+    div.innerHTML=`
+      <div class="u-avatar" style="background:${avatarColor(nick)}">${nick[0].toUpperCase()}</div>
+      <div class="u-info">
+        <div class="u-name">${esc(nick)}</div>
+        <div class="u-status">online</div>
+      </div>
+      ${u?`<div class="u-badge">${u}</div>`:''}`;
+    list.appendChild(div);
+  });
+}
+
+function showBurn()  { document.getElementById('burn-overlay').style.display='flex'; }
+function hideBurn()  { document.getElementById('burn-overlay').style.display='none'; }
+function burnChat()  {
+  hideBurn();
+  if (!activePeer) return;
+  delete history[activePeer];
+  const c=document.getElementById('messages'); c.innerHTML='';
+  addSysMsg(c,'Conversation burned. All messages permanently erased from this device.');
+}
+
+function autoResize(el) {
+  el.style.height=''; el.style.height=Math.min(el.scrollHeight,120)+'px';
+}
+
+function avatarColor(nick) {
+  const cols=['#6c63ff','#8b5cf6','#ec4899','#14b8a6','#f97316','#06b6d4','#22c55e'];
+  let h=0; for(const c of nick) h=(h*31+c.charCodeAt(0))&0xffffff;
+  return cols[Math.abs(h)%cols.length];
+}
+
+function now() {
+  return new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+document.getElementById('nick-input').addEventListener('keydown',e=>{if(e.key==='Enter')joinChat();});
+</script>
+
+
+</body></html>
